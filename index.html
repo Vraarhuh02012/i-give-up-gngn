@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aetheria | AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-bg: rgba(17, 24, 39, 0.7);
+            --primary-glow: rgba(99, 102, 241, 0.4);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #030712; /* Deepest dark */
+            color: #f8fafc;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.08), transparent 25%), 
+                radial-gradient(circle at 85% 30%, rgba(168, 85, 247, 0.08), transparent 25%);
+        }
+        
+        /* Smooth Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+        /* Glassmorphism Utilities */
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+        }
+        
+        .glass-input {
+            background: rgba(31, 41, 55, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease;
+        }
+        .glass-input:focus-within {
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.1);
+            background: rgba(31, 41, 55, 0.8);
+        }
+
+        /* Animations */
+        .message-enter { animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .typing-dot {
+            width: 5px; height: 5px;
+            background: #94a3b8;
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+        /* Markdown Styles */
+        .prose p { margin-bottom: 0.5rem; }
+        .prose pre { background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; overflow-x: auto; }
+        .prose code { font-family: monospace; color: #e2e8f0; background: rgba(255,255,255,0.1); padding: 2px 4px; border-radius: 4px; }
+        
+        /* Pulse Animation for Voice */
+        .voice-active { animation: pulse-red 1.5s infinite; }
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#6366f1',
+                        secondary: '#a855f7',
+                        surface: '#111827',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+
+    <!-- Mobile Header -->
+    <header class="md:hidden h-14 border-b border-white/5 flex items-center justify-between px-4 bg-surface/50 backdrop-blur-md z-30 fixed top-0 w-full">
+        <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-md bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+                <i class="fa-solid fa-infinity text-white text-[10px]"></i>
+            </div>
+            <span class="font-bold text-base tracking-tight text-white">Aetheria</span>
+        </div>
+        <button onclick="document.getElementById('sidebar').classList.toggle('-translate-x-full')" class="text-gray-400 hover:text-white">
+            <i class="fa-solid fa-bars"></i>
+        </button>
+    </header>
+
+    <!-- Sidebar (Settings & Tools) -->
+    <aside id="sidebar" class="fixed md:relative w-64 h-full bg-[#050914] border-r border-white/5 flex flex-col z-40 transform -translate-x-full md:translate-x-0 transition-transform duration-300">
+        <div class="h-16 flex items-center gap-3 px-6 border-b border-white/5">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-lg shadow-primary/20">
+                <i class="fa-solid fa-infinity text-white text-sm"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-tight text-white">Aetheria</h1>
+                <p class="text-[10px] text-gray-500 font-medium">INTELLIGENT CHAT</p>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 space-y-6">
+            <!-- User Profile -->
+            <div class="p-4 rounded-2xl bg-white/5 border border-white/5">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 flex items-center justify-center text-sm font-bold shadow-inner" id="sidebarAvatar">U</div>
+                    <div>
+                        <p class="text-sm font-semibold text-white" id="sidebarName">Creator</p>
+                        <p class="text-xs text-green-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-green-400"></span> Active</p>
+                    </div>
+                </div>
+                <button onclick="toggleSettings()" class="w-full py-2 text-xs font-medium bg-white/5 hover:bg-white/10 rounded-lg transition-colors text-gray-300">
+                    <i class="fa-solid fa-gear mr-1.5"></i> Settings
+                </button>
+            </div>
+
+            <!-- Features Info -->
+            <div>
+                <p class="px-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">System</p>
+                <div class="space-y-1">
+                    <div class="flex items-center gap-3 px-3 py-2 text-sm text-gray-400 rounded-lg hover:bg-white/5 cursor-help" title="Powered by Arcee Trinity">
+                        <i class="fa-solid fa-message text-blue-400 w-4"></i> Advanced Chat
+                    </div>
+                    <div class="flex items-center gap-3 px-3 py-2 text-sm text-gray-400 rounded-lg hover:bg-white/5 cursor-help" title="Powered by Gemini 2.0 Vision">
+                        <i class="fa-solid fa-eye text-green-400 w-4"></i> Visual Analysis
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-white/5 space-y-2">
+            <button onclick="downloadSource()" class="w-full py-3 flex items-center justify-center gap-2 text-sm text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-xl transition-all">
+                <i class="fa-solid fa-download"></i> Save App
+            </button>
+            <button onclick="clearChat()" class="w-full py-3 flex items-center justify-center gap-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl transition-all">
+                <i class="fa-regular fa-trash-can"></i> Clear History
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 flex flex-col h-full relative pt-14 md:pt-0">
+        
+        <!-- Chat Stream -->
+        <div id="chatContainer" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 scroll-smooth">
+            <!-- Welcome Message -->
+            <div class="max-w-3xl mx-auto mt-10 md:mt-20 text-center space-y-6 animate-fade-in-up" id="welcomeState">
+                <div class="w-20 h-20 mx-auto rounded-full bg-gradient-to-b from-gray-800 to-[#030712] border border-white/10 flex items-center justify-center shadow-2xl shadow-primary/10 relative">
+                    <div class="absolute inset-0 rounded-full bg-primary/20 blur-xl animate-pulse"></div>
+                    <i class="fa-solid fa-comment-dots text-3xl text-white relative z-10"></i>
+                </div>
+                <div>
+                    <h2 class="text-3xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-gray-200 to-gray-500">
+                        Hello.
+                    </h2>
+                    <p class="text-gray-400 mt-2">I am Aetheria. What's on your mind?</p>
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto text-left">
+                    <button onclick="setInput('Can you help me brainstorm some ideas?')" class="p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 hover:border-primary/30 transition-all group">
+                        <i class="fa-solid fa-lightbulb text-yellow-400 mb-2"></i>
+                        <p class="text-sm text-gray-200 font-medium group-hover:text-white">Brainstorm</p>
+                        <p class="text-xs text-gray-500">Generate creative ideas</p>
+                    </button>
+                    <button onclick="document.getElementById('imageUpload').click()" class="p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 hover:border-green-400/30 transition-all group">
+                        <i class="fa-solid fa-magnifying-glass-chart text-green-400 mb-2"></i>
+                        <p class="text-sm text-gray-200 font-medium group-hover:text-white">Analyze Image</p>
+                        <p class="text-xs text-gray-500">Upload a photo to discuss</p>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Messages will be injected here -->
+            <div id="messagesList" class="max-w-3xl mx-auto space-y-6 pb-4"></div>
+            
+            <!-- Loading Indicator -->
+            <div id="loadingIndicator" class="hidden max-w-3xl mx-auto">
+                <div class="flex items-start gap-4">
+                    <div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-xs text-primary border border-primary/20">AI</div>
+                    <div class="px-4 py-3 rounded-2xl bg-white/5 border border-white/5 flex items-center gap-1">
+                        <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="p-4 md:p-6 bg-gradient-to-t from-[#030712] via-[#030712] to-transparent z-20">
+            <div class="max-w-3xl mx-auto relative glass-input rounded-2xl p-2 md:p-3">
+                
+                <!-- Image Preview (Upload) -->
+                <div id="uploadPreviewContainer" class="hidden px-4 py-2 border-b border-white/5 mb-2 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <img id="uploadPreview" class="w-10 h-10 rounded object-cover border border-white/10">
+                        <div>
+                            <p class="text-xs text-white font-medium">Image attached</p>
+                            <p class="text-[10px] text-gray-400">Analysis mode active</p>
+                        </div>
+                    </div>
+                    <button onclick="clearUpload()" class="text-gray-500 hover:text-red-400"><i class="fa-solid fa-times"></i></button>
+                </div>
+
+                <div class="flex items-end gap-2">
+                    <!-- Tools -->
+                    <div class="flex pb-2 pl-2 gap-1">
+                        <input type="file" id="imageUpload" class="hidden" accept="image/*" onchange="handleImageUpload(event)">
+                        <button onclick="document.getElementById('imageUpload').click()" class="w-9 h-9 rounded-full text-gray-400 hover:text-white hover:bg-white/10 transition-colors flex items-center justify-center" title="Upload Image for Analysis">
+                            <i class="fa-solid fa-paperclip"></i>
+                        </button>
+                        <button id="voiceBtn" onclick="toggleVoice()" class="w-9 h-9 rounded-full text-gray-400 hover:text-white hover:bg-white/10 transition-colors flex items-center justify-center relative" title="Voice Input">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                    </div>
+
+                    <!-- Text Input -->
+                    <textarea id="chatInput" rows="1" class="flex-1 bg-transparent border-0 text-white placeholder-gray-500 focus:ring-0 resize-none py-3 max-h-32 text-sm md:text-base" placeholder="Message Aetheria..."></textarea>
+
+                    <!-- Send Actions -->
+                    <div class="flex pb-2 pr-2 gap-1">
+                        <button onclick="handleSend()" class="w-9 h-9 rounded-full bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20 flex items-center justify-center transition-all transform hover:scale-105">
+                            <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <p class="text-center text-[10px] text-gray-600 mt-2">
+                <span id="modelStatus">Chat: Arcee Trinity</span>
+            </p>
+        </div>
+
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-[#0f172a] border border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <h2 class="text-xl font-bold text-white mb-6">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">Your Name</label>
+                    <input type="text" id="settingsNameInput" class="w-full bg-black/20 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button onclick="toggleSettings()" class="px-4 py-2 text-gray-400 hover:text-white text-sm">Cancel</button>
+                    <button onclick="saveSettings()" class="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIG ---
+        const API_KEY = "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"; 
+        const SITE_URL = "https://aetheria.ai"; 
+        const SITE_NAME = "Aetheria AI";
+
+        // --- STATE ---
+        let chatHistory = JSON.parse(localStorage.getItem('aetheria_history')) || [];
+        let userName = localStorage.getItem('aetheria_username') || "Creator";
+        let attachedImageBase64 = null;
+        let isVoiceActive = false;
+        let recognition = null;
+
+        // --- INIT ---
+        window.onload = function() {
+            updateUserUI();
+            if (chatHistory.length > 0) {
+                document.getElementById('welcomeState').classList.add('hidden');
+                chatHistory.forEach(msg => renderMessage(msg));
+                scrollToBottom();
+            }
+            setupVoice();
+            autoResizeTextarea();
+        };
+
+        function toggleSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.toggle('hidden');
+            if(!modal.classList.contains('hidden')) {
+                document.getElementById('settingsNameInput').value = userName;
+            }
+        }
+
+        function saveSettings() {
+            const newName = document.getElementById('settingsNameInput').value;
+            if(newName) {
+                userName = newName;
+                localStorage.setItem('aetheria_username', newName);
+                updateUserUI();
+                toggleSettings();
+            }
+        }
+
+        function updateUserUI() {
+            document.getElementById('sidebarName').innerText = userName;
+            document.getElementById('sidebarAvatar').innerText = userName.charAt(0).toUpperCase();
+        }
+
+        function setInput(text) {
+            const input = document.getElementById('chatInput');
+            input.value = text;
+            input.focus();
+        }
+
+        // --- SELF DOWNLOAD FEATURE ---
+        function downloadSource() {
+            const htmlContent = document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'aetheria_app.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // --- IMAGE UPLOAD HANDLING ---
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                attachedImageBase64 = e.target.result; // Data URL
+                document.getElementById('uploadPreview').src = attachedImageBase64;
+                document.getElementById('uploadPreviewContainer').classList.remove('hidden');
+                document.getElementById('modelStatus').innerHTML = `<span class="text-green-400 font-bold">Vision Mode Active</span> • Gemini 2.0`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearUpload() {
+            attachedImageBase64 = null;
+            document.getElementById('imageUpload').value = '';
+            document.getElementById('uploadPreviewContainer').classList.add('hidden');
+            document.getElementById('modelStatus').innerHTML = `Chat: Arcee Trinity`;
+        }
+
+        // --- VOICE TYPING ---
+        function setupVoice() {
+            if ('webkitSpeechRecognition' in window) {
+                recognition = new webkitSpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                
+                recognition.onstart = function() {
+                    isVoiceActive = true;
+                    document.getElementById('voiceBtn').classList.add('text-red-400', 'voice-active');
+                };
+                
+                recognition.onend = function() {
+                    isVoiceActive = false;
+                    document.getElementById('voiceBtn').classList.remove('text-red-400', 'voice-active');
+                };
+                
+                recognition.onresult = function(event) {
+                    const transcript = event.results[0][0].transcript;
+                    const input = document.getElementById('chatInput');
+                    input.value += (input.value ? ' ' : '') + transcript;
+                    autoResizeTextarea();
+                };
+            }
+        }
+
+        function toggleVoice() {
+            if (!recognition) return alert("Voice input not supported in this browser.");
+            if (isVoiceActive) recognition.stop();
+            else recognition.start();
+        }
+
+        function autoResizeTextarea() {
+            const el = document.getElementById('chatInput');
+            el.style.height = 'auto';
+            el.style.height = el.scrollHeight + 'px';
+        }
+
+        // --- MAIN LOGIC ---
+        function handleEnter(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+            }
+            autoResizeTextarea();
+        }
+
+        async function handleSend() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            
+            if (!text && !attachedImageBase64) return;
+
+            // 1. Determine Intent
+            const isVisionIntent = !!attachedImageBase64;
+
+            // 2. Add User Message to UI
+            const userMsg = {
+                role: 'user',
+                content: text,
+                image: attachedImageBase64,
+                timestamp: Date.now()
+            };
+            
+            chatHistory.push(userMsg);
+            renderMessage(userMsg);
+            saveHistory();
+            
+            // Clear Inputs
+            input.value = '';
+            input.style.height = 'auto';
+            document.getElementById('welcomeState').classList.add('hidden');
+            if (attachedImageBase64) clearUpload();
+            
+            // 3. Process Request
+            document.getElementById('loadingIndicator').classList.remove('hidden');
+            scrollToBottom();
+
+            try {
+                if (isVisionIntent) {
+                    await analyzeImage(text, userMsg.image);
+                } else {
+                    await sendChat(text);
+                }
+            } catch (error) {
+                console.error(error);
+                renderMessage({ role: 'system', content: `Error: ${error.message}` });
+            } finally {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+            }
+        }
+
+        // --- API HANDLERS ---
+        
+        // 1. CHAT (Text Only) - Uses Arcee Trinity (Strict)
+        async function sendChat(text) {
+            const modelToUse = "arcee-ai/trinity-large-preview:free";
+            
+            const messages = [
+                { role: "system", content: `You are Aetheria, a helpful and creative AI assistant. Be concise. User: ${userName}` },
+                ...chatHistory.filter(m => !m.image && m.role !== 'system').slice(-6).map(m => ({ 
+                    role: m.role === 'user' ? 'user' : 'assistant', 
+                    content: m.content 
+                }))
+            ];
+
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s Timeout
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${API_KEY}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": SITE_URL,
+                        "X-Title": SITE_NAME
+                    },
+                    body: JSON.stringify({
+                        model: modelToUse,
+                        messages: messages
+                    }),
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                const responseText = await response.text();
+                
+                if (!response.ok) {
+                    try {
+                        const errorJson = JSON.parse(responseText);
+                        throw new Error(errorJson.error?.message || `API Error ${response.status}`);
+                    } catch(e) {
+                         if(responseText.trim().startsWith('<!DOCTYPE')) {
+                             throw new Error(`The specific chat model (${modelToUse}) is temporarily unavailable or busy (503/404).`);
+                         }
+                        throw new Error(`API Error ${response.status}: ${responseText.substring(0, 50)}...`);
+                    }
+                }
+
+                try {
+                    const data = JSON.parse(responseText);
+                    const reply = data.choices?.[0]?.message?.content || "No response received.";
+                    addAssistantMessage(reply);
+                } catch (e) {
+                    throw new Error("Invalid JSON response from Chat API");
+                }
+            } catch(error) {
+                 if (error.name === 'AbortError') {
+                    throw new Error("Request timed out. The model is taking too long to respond.");
+                 }
+                 throw error;
+            }
+        }
+
+        // 2. VISION ANALYSIS - Uses Gemini 2.0 Flash (Free on OpenRouter)
+        async function analyzeImage(text, base64Image) {
+            const messages = [
+                {
+                    role: "user",
+                    content: [
+                        { type: "text", text: text || "Describe this image." },
+                        { type: "image_url", image_url: { url: base64Image } }
+                    ]
+                }
+            ];
+
+            const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": SITE_URL,
+                    "X-Title": SITE_NAME
+                },
+                body: JSON.stringify({
+                    model: "google/gemini-2.0-flash-exp:free", // Supports vision
+                    messages: messages
+                })
+            });
+
+             const responseText = await response.text();
+
+            if (!response.ok) {
+                 try {
+                    const errorJson = JSON.parse(responseText);
+                    throw new Error(errorJson.error?.message || `Vision API Error ${response.status}`);
+                } catch(e) {
+                    throw new Error(`Vision API Error ${response.status}: ${responseText.substring(0, 100)}`);
+                }
+            }
+
+            try {
+                const data = JSON.parse(responseText);
+                const reply = data.choices?.[0]?.message?.content || "I couldn't analyze the image.";
+                addAssistantMessage(reply);
+            } catch(e) {
+                throw new Error("Invalid JSON response from Vision API");
+            }
+        }
+
+        // --- UI HELPERS ---
+        
+        function addAssistantMessage(content, imageUrl = null) {
+            const msg = {
+                role: 'assistant',
+                content: content,
+                image: imageUrl,
+                timestamp: Date.now()
+            };
+            chatHistory.push(msg);
+            renderMessage(msg);
+            saveHistory();
+        }
+
+        function renderMessage(msg) {
+            const list = document.getElementById('messagesList');
+            const div = document.createElement('div');
+            const isUser = msg.role === 'user';
+            const isSystem = msg.role === 'system';
+            
+            div.className = `flex gap-4 ${isUser ? 'flex-row-reverse' : 'flex-row'} message-enter`;
+            
+            if (isSystem) {
+                div.innerHTML = `<div class="w-full text-center text-xs text-red-400 p-2 bg-red-500/10 rounded-lg border border-red-500/20">${msg.content}</div>`;
+                list.appendChild(div);
+                scrollToBottom();
+                return;
+            }
+
+            const avatar = isUser 
+                ? `<div class="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-xs font-bold shadow-lg flex-shrink-0">U</div>`
+                : `<div class="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-xs font-bold shadow-lg flex-shrink-0"><i class="fa-solid fa-bolt text-white"></i></div>`;
+
+            let contentHtml = '';
+            
+            if (msg.image) {
+                contentHtml += `
+                    <div class="mb-3 rounded-xl overflow-hidden border border-white/10 shadow-lg max-w-sm">
+                        <img src="${msg.image}" class="w-full h-auto" loading="lazy" onclick="window.open(this.src)">
+                    </div>
+                `;
+            }
+            
+            if (msg.content) {
+                const parsedText = marked.parse(msg.content);
+                contentHtml += `<div class="prose prose-invert prose-sm max-w-none">${parsedText}</div>`;
+            }
+
+            div.innerHTML = `
+                ${avatar}
+                <div class="flex flex-col ${isUser ? 'items-end' : 'items-start'} max-w-[85%]">
+                    <div class="px-5 py-3.5 rounded-2xl shadow-sm ${isUser ? 'bg-indigo-600 text-white rounded-tr-sm' : 'glass text-gray-200 rounded-tl-sm'}">
+                        ${contentHtml}
+                    </div>
+                </div>
+            `;
+            
+            list.appendChild(div);
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            const container = document.getElementById('chatContainer');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function saveHistory() {
+            localStorage.setItem('aetheria_history', JSON.stringify(chatHistory));
+        }
+
+        function clearChat() {
+            if(confirm("Are you sure you want to clear your conversation?")) {
+                chatHistory = [];
+                saveHistory();
+                document.getElementById('messagesList').innerHTML = '';
+                document.getElementById('welcomeState').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
